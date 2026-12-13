@@ -122,6 +122,7 @@ class ConsentReceipt:
     human_note: str
     timestamp_utc: str
     prev_hash: str
+    redacted_fields: List[str] = field(default_factory=list)
     entry_hash: str = ""
 
     def compute_hash(self) -> str:
@@ -174,6 +175,7 @@ class AgencyGate:
                     human_note=raw["human_note"],
                     timestamp_utc=raw["timestamp_utc"],
                     prev_hash=raw["prev_hash"],
+                    redacted_fields=list(raw.get("redacted_fields") or []),
                     entry_hash=raw["entry_hash"],
                 )
             )
@@ -249,6 +251,16 @@ class AgencyGate:
         note: str,
     ) -> ConsentReceipt:
         prev_hash = self.ledger[-1].entry_hash if self.ledger else "GENESIS"
+        protected: List[str] = []
+        if status == DecisionStatus.HUMAN_VETOED:
+            protected = list(proposal.pii_fields)
+        elif status == DecisionStatus.HUMAN_MODIFIED:
+            for k in proposal.pii_fields:
+                orig_v = proposal.payload.get(k)
+                new_v = final_payload.get(k)
+                if new_v != orig_v:
+                    protected.append(k)
+
         receipt = ConsentReceipt(
             receipt_id=f"rcpt_{len(self.ledger) + 1:04d}",
             proposal_id=proposal.proposal_id,
@@ -260,6 +272,7 @@ class AgencyGate:
             human_note=note,
             timestamp_utc=datetime.now(timezone.utc).isoformat(),
             prev_hash=prev_hash,
+            redacted_fields=protected,
         )
         receipt.entry_hash = receipt.compute_hash()
         self.ledger.append(receipt)

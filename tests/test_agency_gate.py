@@ -242,6 +242,7 @@ class TestAgencyGate(unittest.TestCase):
             )
             self.assertEqual(decide_res["status"], "human_modified")
             self.assertEqual(decide_res["result"]["submitted_payload"]["aadhaar"], "REDACTED_BY_USER")
+            self.assertEqual(decide_res["receipt"]["redacted_fields"], ["aadhaar"])
             self.assertTrue(decide_res["integrity_valid"])
 
             # Also verify unregistered UI scenario tool with explicit reversibility
