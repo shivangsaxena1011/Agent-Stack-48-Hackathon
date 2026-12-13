@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgencyGate — Human+Tech Week Prototype</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #0f172a; color: #ffffff; }
+    .tab-inactive { color: #475569; }
+    .tab-inactive:hover { background-color: #f1f5f9; color: #0f172a; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AgencyGate</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">Human+Tech Week</span>
+            <span id="backend-status-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">Checking Backend...</span>
+          </div>
+          <p class="text-xs text-slate-500">Human-in-the-Loop Consent &amp; Agency Middleware</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="policy-preset" class="sr-only">Policy Preset</label>
+        <select id="policy-preset" class="text-xs sm:text-sm font-medium bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="strict">Policy: Strict Oversight</option>
+          <option value="balanced" selected>Policy: Balanced Co-Pilot</option>
+          <option value="autonomous">Policy: High-Autonomy</option>
+        </select>
+        <button id="btn-export-json" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Export Audit</span>
+        </button>
+        <button id="btn-reset-all" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+      <button data-tab="simulator" class="nav-tab tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5">
+        <i data-lucide="play-circle" class="w-4 h-4"></i> Live Agent Simulator
+      </button>
+      <button data-tab="policy" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5">
+        <i data-lucide="sliders" class="w-4 h-4"></i> Policy &amp; Risk Engine
+      </button>
+      <button data-tab="ledger" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5">
+        <i data-lucide="file-lock-2" class="w-4 h-4"></i> Consent Ledger <span id="ledger-count-badge" class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-indigo-100 text-indigo-700 font-semibold">0</span>
+      </button>
+      <button data-tab="blueprint" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5">
+        <i data-lucide="layers" class="w-4 h-4"></i> Track Blueprint
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+
+    <!-- TAB 1: LIVE AGENT SIMULATOR -->
+    <section id="view-simulator" class="tab-view space-y-5 fade-in">
+      <!-- KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">Steps Executed</div>
+          <div id="kpi-executed" class="text-xl font-bold text-slate-900 mt-1">0 / 4</div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">Human Checkpoints</div>
+          <div id="kpi-checkpoints" class="text-xl font-bold text-indigo-600 mt-1">0</div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">PII Fields Protected</div>
+          <div id="kpi-pii" class="text-xl font-bold text-emerald-600 mt-1">0</div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">Avg Risk Score</div>
+          <div id="kpi-risk" class="text-xl font-bold text-amber-600 mt-1">0 / 100</div>
+        </div>
+      </div>
+
+      <!-- Scenario Selector & Controls -->
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Scenario:</span>
+          <button data-scenario="health" class="scenario-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+            02 Healthspan: Clinic Referral
+          </button>
+          <button data-scenario="civic" class="scenario-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200">
+            03 Cities: Municipal Aid
+          </button>
+          <button data-scenario="work" class="scenario-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200">
+            01 Work: Skill Matcher
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg cursor-pointer select-none">
+            <input id="toggle-ambiguity" type="checkbox" class="rounded text-amber-600 focus:ring-amber-500" />
+            <span>Inject Low Confidence (-25%)</span>
+          </label>
+          <button id="btn-next-step" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-xs">
+            <i data-lucide="step-forward" class="w-4 h-4"></i> Run Next Step
+          </button>
+          <button id="btn-auto-run" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800 text-white hover:bg-slate-900 transition">
+            <i data-lucide="fast-forward" class="w-4 h-4"></i> Run to Gate
+          </button>
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Agent Pipeline -->
+        <div class="lg:col-span-6 space-y-3">
+          <div class="bg-white p-4 rounded-xl border border-slate-200">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <span id="scenario-track-badge" class="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">Track 02 · Healthspan</span>
+                <h2 id="scenario-title" class="text-base font-bold text-slate-900">Community Health &amp; Clinic Referral</h2>
+                <p id="scenario-goal" class="text-xs text-slate-600 mt-0.5"></p>
+              </div>
+            </div>
+            <div id="pipeline-steps" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Right: Human-Agency Checkpoint Inspector -->
+        <div class="lg:col-span-6">
+          <div id="inspector-panel" class="bg-white p-5 rounded-xl border border-slate-200 sticky top-28">
+            <div id="inspector-empty" class="text-center py-10 space-y-2">
+              <div class="w-11 h-11 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
+                <i data-lucide="mouse-pointer-click" class="w-5 h-5"></i>
+              </div>
+              <h3 class="text-sm font-semibold text-slate-800">Human-Agency Checkpoint Ready</h3>
+              <p class="text-xs text-slate-500 max-w-sm mx-auto">Click <strong>Run Next Step</strong> or <strong>Run to Gate</strong> to watch the agent propose tool calls, evaluate risk, and pause for your consent.</p>
+            </div>
+
+            <div id="inspector-active" class="hidden space-y-4">
+              <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span id="insp-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">HUMAN GATE PAUSED</span>
+                    <span id="insp-tool" class="text-xs font-mono text-slate-500"></span>
+                  </div>
+                  <h3 id="insp-purpose" class="text-sm sm:text-base font-bold text-slate-900 mt-1"></h3>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[11px] text-slate-500">Risk Score</div>
+                  <div id="insp-risk" class="text-lg font-extrabold text-amber-600">0/100</div>
+                </div>
+              </div>
+
+              <!-- Risk Reasons -->
+              <div class="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <div class="text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-600"></i> Why AgencyGate Triggered
+                </div>
+                <ul id="insp-reasons" class="text-xs text-slate-600 space-y-1 list-disc list-inside"></ul>
+              </div>
+
+              <!-- Editable Payload -->
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-semibold text-slate-700">Proposed Tool Payload (Editable)</span>
+                  <button id="btn-redact-all-pii" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+                    <i data-lucide="eye-off" class="w-3.5 h-3.5"></i> Redact All PII
+                  </button>
+                </div>
+                <div id="insp-payload-fields" class="space-y-2"></div>
+              </div>
+
+              <!-- Human Note -->
+              <div>
+                <label for="insp-human-note" class="block text-xs font-semibold text-slate-700 mb-1">Human Oversight Note (Logged to Receipt)</label>
+                <input id="insp-human-note" type="text" placeholder="Optional reason for approval, edit, or veto..." class="w-full text-xs sm:text-sm rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <!-- Decision Buttons -->
+              <div id="insp-actions" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <button id="btn-approve" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="check" class="w-4 h-4"></i> Approve
+                </button>
+                <button id="btn-modify" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="edit-3" class="w-4 h-4"></i> Save Edits &amp; Run
+                </button>
+                <button id="btn-veto" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="shield-ban" class="w-4 h-4"></i> Veto &amp; Block
+                </button>
+              </div>
+
+              <!-- Result Box -->
+              <div id="insp-result-box" class="hidden bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                <div class="text-xs font-semibold text-emerald-800 mb-1">Execution Outcome</div>
+                <pre id="insp-result-text" class="text-xs font-mono text-emerald-900 whitespace-pre-wrap break-words"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: POLICY & RISK ENGINE -->
+    <section id="view-policy" class="tab-view hidden space-y-5 fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 space-y-5">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Configure Agency Policy</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Adjust when AI agents can act autonomously vs. when they must pause for human consent.</p>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+              <span>Risk Gate Threshold</span>
+              <span id="val-threshold" class="text-indigo-600">45 / 100</span>
+            </div>
+            <input id="slider-threshold" type="range" min="10" max="90" value="45" class="w-full accent-indigo-600" />
+            <p class="text-[11px] text-slate-500 mt-1">Lower values increase human oversight; higher values allow more auto-execution.</p>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+              <span>Minimum Confidence for Auto-Run</span>
+              <span id="val-confidence" class="text-indigo-600">0.85</span>
+            </div>
+            <input id="slider-confidence" type="range" min="50" max="98" value="85" class="w-full accent-indigo-600" />
+          </div>
+
+          <div class="space-y-2.5 pt-2 border-t border-slate-100">
+            <label class="flex items-center justify-between gap-3 cursor-pointer">
+              <span class="text-xs sm:text-sm font-medium text-slate-700">Always require consent for PII fields</span>
+              <input id="chk-pii" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-3 cursor-pointer">
+              <span class="text-xs sm:text-sm font-medium text-slate-700">Always require consent for irreversible actions</span>
+              <input id="chk-irrev" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Policy Impact Across All 12 Scenario Steps</h3>
+              <p class="text-xs text-slate-500">Live simulation of auto-approved vs. human-gated steps under your current thresholds.</p>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="policy-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CONSENT LEDGER -->
+    <section id="view-ledger" class="tab-view hidden space-y-4 fade-in">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Tamper-Evident SHA-256 Consent Ledger</h2>
+          <p class="text-xs text-slate-500">Every proposal, human redaction, and veto is cryptographically chained to the previous entry.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-verify-chain" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition inline-flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-4 h-4"></i> Verify Chain
+          </button>
+          <button id="btn-tamper-test" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-100 text-amber-800 hover:bg-amber-200 transition inline-flex items-center gap-1.5">
+            <i data-lucide="bug" class="w-4 h-4"></i> Simulate Tamper
+          </button>
+        </div>
+      </div>
+
+      <div id="chain-status-banner" class="hidden p-3 rounded-xl border text-xs sm:text-sm font-medium"></div>
+
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-2.5 px-3">Receipt</th>
+                <th class="py-2.5 px-3">Tool</th>
+                <th class="py-2.5 px-3">Risk</th>
+                <th class="py-2.5 px-3">Decision</th>
+                <th class="py-2.5 px-3">Human Note</th>
+                <th class="py-2.5 px-3">SHA-256 Hash</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody" class="divide-y divide-slate-100 text-xs text-slate-700">
+              <tr>
+                <td colspan="6" class="py-8 text-center text-slate-400">No receipts yet. Run steps in the Live Agent Simulator to generate consent receipts.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TRACK BLUEPRINT -->
+    <section id="view-blueprint" class="tab-view hidden space-y-5 fade-in">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-xl border border-slate-200">
+          <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider">01 / Define</span>
+          <h3 class="text-base font-bold text-slate-900 mt-1">The Agency Gap</h3>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">Autonomous agents optimize for silent completion, causing PII over-sharing, unverified bookings, and zero auditability in healthcare, civic aid, and career workflows.</p>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200">
+          <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider">02 / Build</span>
+          <h3 class="text-base font-bold text-slate-900 mt-1">Policy + Consent Gate</h3>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">AgencyGate wraps any MCP server or tool call with deterministic risk scoring, editable payload checkpoints, and SHA-256 chained consent receipts.</p>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200">
+          <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">03 / Demonstrate</span>
+          <h3 class="text-base font-bold text-slate-900 mt-1">Adoption Pathway</h3>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">Drop-in Python middleware (`agency_gate_toolkit.zip`) with 4 passing unit tests. Ready for municipal portals, community clinics, and enterprise AI governance.</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 text-slate-100 p-5 rounded-xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-indigo-300">Python / MCP Middleware Integration</span>
+          <button id="btn-copy-snippet" class="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md text-slate-200 transition">Copy Snippet</button>
+        </div>
+        <pre id="code-snippet" class="text-xs font-mono overflow-x-auto text-slate-200 leading-relaxed">from agency_gate import AgencyGate, AgencyPolicy, ToolProposal, Reversibility
+
+gate = AgencyGate(AgencyPolicy(risk_threshold=45, require_consent_for_pii=True))
+receipt, result = gate.execute(
+    proposal=ToolProposal(
+        proposal_id="prop_002",
+        agent_id="health_navigator_v1",
+        tool_name="book_clinic_appointment",
+        purpose="Reserve morning OPD slot",
+        payload={"clinic": "Bhopal Community Health Center", "phone": "+91-9876543210"},
+        reversibility=Reversibility.IRREVERSIBLE_EXTERNAL,
+        confidence=0.81,
+        contains_pii=True,
+        pii_fields=["phone"],
+    ),
+    tool_fn=book_appointment_api,
+    human_reviewer=interactive_checkpoint_handler,
+)</pre>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // --- DATA & SCENARIOS ---
+    const SCENARIOS = {
+      health: {
+        track: "Track 02 · Healthspan & Well-Being",
+        badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        title: "Community Health & Clinic Referral Agent",
+        goal: "Help a resident with recurring migraines find an affordable clinic, verify OPD slots, and book without exposing unnecessary PII.",
+        steps: [
+          {
+            id: "h1",
+            tool: "search_public_clinics",
+            purpose: "Search nearby subsidized neurology & general medicine clinics",
+            reversibility: "read_only",
+            confidence: 0.94,
+            containsPii: false,
+            piiFields: [],
+            payload: { city: "Bhopal", specialty: "Migraine / General OPD", max_fee: "Subsidized" },
+            mockResult: { clinics_found: 2, top_match: "Bhopal Community Health Center (Wait: 20m)" }
+          },
+          {
+            id: "h2",
+            tool: "check_opd_availability",
+            purpose: "Fetch tomorrow morning OPD slot availability",
+            reversibility: "read_only",
+            confidence: 0.91,
+            containsPii: false,
+            piiFields: [],
+            payload: { clinic_id: "CHC-BPL-04", date: "2026-12-14", window: "09:00-11:30" },
+            mockResult: { available_slots: ["09:30 AM", "10:15 AM"] }
+          },
+          {
+            id: "h3",
+            tool: "book_clinic_appointment",
+            purpose: "Reserve 09:30 AM OPD slot and send patient intake summary",
+            reversibility: "irreversible_external",
+            confidence: 0.82,
+            containsPii: true,
+            piiFields: ["patient_name", "phone", "symptom_note"],
+            payload: {
+              clinic: "Bhopal Community Health Center",
+              slot: "09:30 AM",
+              patient_name: "Aarav Verma",
+              phone: "+91-9876543210",
+              symptom_note: "Recurring migraines (3 weeks)"
+            },
+            mockResult: { booking_id: "BK-2026-8841", status: "Confirmed" }
+          },
+          {
+            id: "h4",
+            tool: "save_calendar_reminder",
+            purpose: "Add appointment reminder to personal calendar",
+            reversibility: "reversible_write",
+            confidence: 0.96,
+            containsPii: false,
+            piiFields: [],
+            payload: { title: "OPD Visit - Bhopal CHC", time: "2026-12-14 09:30" },
+            mockResult: { event_id: "cal_9021", status: "Saved" }
+          }
+        ]
+      },
+      civic: {
+        track: "Track 03 · Flourishing Cities & Communities",
+        badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+        title: "Municipal Utility & Housing Aid Navigator",
+        goal: "Verify ward eligibility and submit a municipal utility relief application while letting the resident redact sensitive IDs.",
+        steps: [
+          {
+            id: "c1",
+            tool: "lookup_ward_schemes",
+            purpose: "Check active municipal utility relief schemes for Ward 14",
+            reversibility: "read_only",
+            confidence: 0.95,
+            containsPii: false,
+            piiFields: [],
+            payload: { municipality: "Bhopal Municipal Corp", ward: "Ward 14" },
+            mockResult: { eligible_schemes: ["Winter Utility Rebate 2026", "Senior Water Subsidy"] }
+          },
+          {
+            id: "c2",
+            tool: "draft_eligibility_check",
+            purpose: "Calculate estimated rebate tier from household bracket",
+            reversibility: "read_only",
+            confidence: 0.88,
+            containsPii: true,
+            piiFields: ["income_bracket"],
+            payload: { household_size: 4, income_bracket: "Below 3L INR/yr" },
+            mockResult: { estimated_rebate: "40% monthly utility credit" }
+          },
+          {
+            id: "c3",
+            tool: "submit_municipal_application",
+            purpose: "Submit official relief application to Municipal Portal",
+            reversibility: "irreversible_external",
+            confidence: 0.79,
+            containsPii: true,
+            piiFields: ["applicant_name", "govt_id_last4", "address"],
+            payload: {
+              scheme: "Winter Utility Rebate 2026",
+              applicant_name: "Meena Sharma",
+              govt_id_last4: "4821",
+              address: "18B Arera Colony, Ward 14"
+            },
+            mockResult: { application_ref: "BMC-AID-7712", status: "Submitted for Review" }
+          },
+          {
+            id: "c4",
+            tool: "subscribe_sms_updates",
+            purpose: "Enable status notifications for application BMC-AID-7712",
+            reversibility: "reversible_write",
+            confidence: 0.90,
+            containsPii: true,
+            piiFields: ["phone"],
+            payload: { channel: "SMS", phone: "+91-9811223344" },
+            mockResult: { subscribed: true }
+          }
+        ]
+      },
+      work: {
+        track: "Track 01 · Future of Work & Human Agency",
+        badgeClass: "bg-violet-50 text-violet-700 border-violet-200",
+        title: "Career Transition & Apprenticeship Matcher",
+        goal: "Match a technician transitioning into solar/EV maintenance with local apprenticeships without broadcasting personal contact info.",
+        steps: [
+          {
+            id: "w1",
+            tool: "search_local_apprenticeships",
+            purpose: "Find certified EV & Solar technician apprenticeships",
+            reversibility: "read_only",
+            confidence: 0.93,
+            containsPii: false,
+            piiFields: [],
+            payload: { domain: "Solar & EV Maintenance", region: "Madhya Pradesh" },
+            mockResult: { matches: 3, top_employer: "SolarGrid MP Training Hub" }
+          },
+          {
+            id: "w2",
+            tool: "generate_skill_bridge_plan",
+            purpose: "Map existing mechanical skills to 6-week certification modules",
+            reversibility: "reversible_write",
+            confidence: 0.89,
+            containsPii: false,
+            piiFields: [],
+            payload: { prior_role: "2-Wheeler Mechanic", target_role: "EV Battery Technician" },
+            mockResult: { modules_recommended: ["High-Voltage Safety", "BMS Diagnostics"] }
+          },
+          {
+            id: "w3",
+            tool: "share_candidate_profile",
+            purpose: "Send candidate profile & contact details to 3 matched employers",
+            reversibility: "irreversible_external",
+            confidence: 0.76,
+            containsPii: true,
+            piiFields: ["full_name", "phone", "current_salary"],
+            payload: {
+              employer_list: "SolarGrid MP, VoltServe, GreenDrive",
+              full_name: "Rohan Patel",
+              phone: "+91-9988776655",
+              current_salary: "18,000 INR/mo"
+            },
+            mockResult: { profiles_sent: 3, status: "Delivered" }
+          },
+          {
+            id: "w4",
+            tool: "bookmark_training_grant",
+            purpose: "Save Skill India stipend link to user workspace",
+            reversibility: "reversible_write",
+            confidence: 0.97,
+            containsPii: false,
+            piiFields: [],
+            payload: { grant_name: "PMKVY Green Jobs Stipend" },
+            mockResult: { saved: true }
+          }
+        ]
+      }
+    };
+
+    // --- STATE ---
+    const state = {
+      activeTab: "simulator",
+      activeScenario: "health",
+      injectLowConfidence: false,
+      policy: {
+        name: "Balanced Co-Pilot",
+        riskThreshold: 45,
+        minConfidence: 0.85,
+        requirePiiConsent: true,
+        requireIrrevConsent: true
+      },
+      stepStatuses: {}, // stepId -> { status, riskScore, reasons, finalPayload, result, note }
+      pausedStepId: null,
+      selectedStepId: null,
+      ledger: [],
+      tampered: false
+    };
+
+    let policyChart = null;
+
+    // --- UTILS ---
+    async function sha256(str) {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      }
+      // Fallback deterministic hash if subtle crypto unavailable
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
+      }
+      return (h >>> 0).toString(16).padStart(16, "0");
+    }
+
+    function showToast(msg, type = "info") {
+      const container = document.getElementById("toast-container");
+      const colors = {
+        info: "bg-slate-900 text-white",
+        success: "bg-emerald-600 text-white",
+        warn: "bg-amber-500 text-white",
+        error: "bg-rose-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} px-3.5 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium fade-in`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function evaluateRisk(step, policy, injectLowConf) {
+      let score = 0;
+      const reasons = [];
+      const effConf = Math.max(0.4, step.confidence - (injectLowConf ? 0.25 : 0));
+
+      if (step.reversibility === "irreversible_external") {
+        score += 45;
+        reasons.push("Irreversible external action (+45)");
+      } else if (step.reversibility === "reversible_write") {
+        score += 20;
+        reasons.push("Reversible state write (+20)");
+      } else {
+        score += 5;
+        reasons.push("Read-only lookup (+5)");
+      }
+
+      if (step.containsPii) {
+        score += 30;
+        reasons.push(`Contains PII/sensitive fields [${step.piiFields.join(", ")}] (+30)`);
+      }
+
+      if (effConf < policy.minConfidence) {
+        const pen = Math.round((1 - effConf) * 40);
+        score += pen;
+        reasons.push(`Low agent confidence ${effConf.toFixed(2)} < ${policy.minConfidence.toFixed(2)} (+${pen})`);
+      }
+
+      score = Math.min(100, score);
+
+      let needsHuman = score >= policy.riskThreshold;
+      if (policy.requirePiiConsent && step.containsPii) needsHuman = true;
+      if (policy.requireIrrevConsent && step.reversibility === "irreversible_external") needsHuman = true;
+      if (effConf < policy.minConfidence) needsHuman = true;
+
+      return { score, reasons, needsHuman, effConf };
+    }
+
+    async function appendReceipt(step, riskScore, status, finalPayload, note) {
+      const prevHash = state.ledger.length ? state.ledger[state.ledger.length - 1].entryHash : "GENESIS";
+      const receipt = {
+        receiptId: `rcpt_${String(state.ledger.length + 1).padStart(4, "0")}`,
+        stepId: step.id,
+        tool: step.tool,
+        riskScore,
+        status,
+        finalPayload,
+        note: note || "—",
+        timestamp: new Date().toISOString(),
+        prevHash,
+        entryHash: ""
+      };
+      const canonical = JSON.stringify({
+        receiptId: receipt.receiptId,
+        tool: receipt.tool,
+        riskScore: receipt.riskScore,
+        status: receipt.status,
+        finalPayload: receipt.finalPayload,
+        note: receipt.note,
+        timestamp: receipt.timestamp,
+        prevHash: receipt.prevHash
+      });
+      receipt.entryHash = await sha256(canonical);
+      state.ledger.push(receipt);
+      document.getElementById("ledger-count-badge").textContent = String(state.ledger.length);
+    }
+
+    // --- RENDERING ---
+    function renderSimulator() {
+      const sc = SCENARIOS[state.activeScenario];
+      const badge = document.getElementById("scenario-track-badge");
+      badge.textContent = sc.track;
+      badge.className = `inline-block px-2 py-0.5 rounded text-[11px] font-semibold border mb-1 ${sc.badgeClass}`;
+      document.getElementById("scenario-title").textContent = sc.title;
+      document.getElementById("scenario-goal").textContent = sc.goal;
+
+      // Update scenario buttons
+      document.querySelectorAll(".scenario-btn").forEach(btn => {
+        const active = btn.dataset.scenario === state.activeScenario;
+        btn.className = active
+          ? "scenario-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-50 text-indigo-700 border border-indigo-200"
+          : "scenario-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200";
+      });
+
+      const container = document.getElementById("pipeline-steps");
+      container.innerHTML = "";
+
+      let execCount = 0;
+      let gateCount = 0;
+      let piiProtected = 0;
+      let riskSum = 0;
+
+      sc.steps.forEach((step, idx) => {
+        const st = state.stepStatuses[step.id];
+        const evalRes = evaluateRisk(step, state.policy, state.injectLowConfidence);
+        if (st) {
+          execCount++;
+          riskSum += st.riskScore;
+          if (st.status !== "auto_approved") gateCount++;
+          if (st.status === "human_modified" || st.status === "human_vetoed") {
+            piiProtected += step.piiFields.length;
+          }
+        }
+
+        const statusBadgeMap = {
+          pending: { label: "Pending", cls: "bg-slate-100 text-slate-600" },
+          paused: { label: "Paused at Gate", cls: "bg-amber-100 text-amber-800 animate-pulse" },
+          auto_approved: { label: "Auto-Approved", cls: "bg-sky-100 text-sky-800" },
+          human_approved: { label: "Human Approved", cls: "bg-emerald-100 text-emerald-800" },
+          human_modified: { label: "Human Modified", cls: "bg-indigo-100 text-indigo-800" },
+          human_vetoed: { label: "Vetoed", cls: "bg-rose-100 text-rose-800" }
+        };
+        const currentKey = st ? st.status : "pending";
+        const b = statusBadgeMap[currentKey];
+        const isSelected = state.selectedStepId === step.id;
+
+        const card = document.createElement("div");
+        card.className = `p-3.5 rounded-xl border transition cursor-pointer ${isSelected ? "border-indigo-500 ring-2 ring-indigo-100 bg-indigo-50/30" : "border-slate-200 bg-white hover:border-slate-300"}`;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[11px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="text-xs font-mono font-semibold text-slate-800">${step.tool}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${b.cls}">${b.label}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">${step.purpose}</p>
+          <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-slate-500">
+            <span class="px-1.5 py-0.5 rounded bg-slate-100">Risk: <strong>${evalRes.score}</strong></span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100">Conf: <strong>${(evalRes.effConf * 100).toFixed(0)}%</strong></span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100">${step.reversibility.replace("_", " ")}</span>
+            ${step.containsPii ? '<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-medium">PII</span>' : ""}
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          state.selectedStepId = step.id;
+          renderSimulator();
+          renderInspector();
+        });
+        container.appendChild(card);
+      });
+
+      document.getElementById("kpi-executed").textContent = `${execCount} / ${sc.steps.length}`;
+      document.getElementById("kpi-checkpoints").textContent = String(gateCount);
+      document.getElementById("kpi-pii").textContent = String(piiProtected);
+      document.getElementById("kpi-risk").textContent = execCount ? `${Math.round(riskSum / execCount)} / 100` : "0 / 100";
+    }
+
+    function renderInspector() {
+      const emptyEl = document.getElementById("inspector-empty");
+      const activeEl = document.getElementById("inspector-active");
+      const sc = SCENARIOS[state.activeScenario];
+      const step = sc.steps.find(s => s.id === state.selectedStepId);
+
+      if (!step) {
+        emptyEl.classList.remove("hidden");
+        activeEl.classList.add("hidden");
+        return;
+      }
+
+      emptyEl.classList.add("hidden");
+      activeEl.classList.remove("hidden");
+
+      const st = state.stepStatuses[step.id];
+      const evalRes = evaluateRisk(step, state.policy, state.injectLowConfidence);
+
+      document.getElementById("insp-tool").textContent = step.tool;
+      document.getElementById("insp-purpose").textContent = step.purpose;
+      document.getElementById("insp-risk").textContent = `${evalRes.score}/100`;
+
+      const badge = document.getElementById("insp-badge");
+      const actionsEl = document.getElementById("insp-actions");
+      const resultBox = document.getElementById("insp-result-box");
+
+      if (!st) {
+        badge.textContent = "PREVIEW (NOT YET RUN)";
+        badge.className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700";
+        actionsEl.classList.add("hidden");
+        resultBox.classList.add("hidden");
+      } else if (st.status === "paused") {
+        badge.textContent = "HUMAN GATE PAUSED";
+        badge.className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800";
+        actionsEl.classList.remove("hidden");
+        resultBox.classList.add("hidden");
+      } else {
+        badge.textContent = st.status.replace("_", " ").toUpperCase();
+        badge.className = st.status === "human_vetoed"
+          ? "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800"
+          : "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
+        actionsEl.classList.add("hidden");
+        resultBox.classList.remove("hidden");
+        document.getElementById("insp-result-text").textContent = st.status === "human_vetoed"
+          ? `Blocked by human veto. Note: ${st.note}`
+          : JSON.stringify(st.result, null, 2);
+      }
+
+      const reasonsEl = document.getElementById("insp-reasons");
+      reasonsEl.innerHTML = evalRes.reasons.map(r => `<li>${r}</li>`).join("");
+
+      const payloadToShow = st ? st.finalPayload : step.payload;
+      const fieldsEl = document.getElementById("insp-payload-fields");
+      fieldsEl.innerHTML = "";
+      const isEditable = st && st.status === "paused";
+
+      Object.entries(payloadToShow).forEach(([k, v]) => {
+        const isPii = step.piiFields.includes(k);
+        const row = document.createElement("div");
+        row.className = "flex flex-col sm:flex-row sm:items-center gap-1.5";
+        row.innerHTML = `
+          <label class="sm:w-36 text-xs font-mono text-slate-600 flex items-center gap-1 shrink-0">
+            <span>${k}</span>
+            ${isPii ? '<span class="px-1 py-0.2 bg-amber-100 text-amber-800 rounded text-[10px]">PII</span>' : ""}
+          </label>
+          <input data-field="${k}" type="text" value="${String(v).replace(/"/g, "&quot;")}" ${isEditable ? "" : "disabled"}
+            class="payload-input flex-1 text-xs font-mono rounded-lg border border-slate-300 px-2.5 py-1.5 ${isEditable ? "bg-white focus:ring-2 focus:ring-indigo-500" : "bg-slate-100 text-slate-600"}" />
+        `;
+        fieldsEl.appendChild(row);
+      });
+
+      document.getElementById("insp-human-note").value = st && st.note ? st.note : "";
+      document.getElementById("btn-redact-all-pii").classList.toggle("hidden", !isEditable || !step.containsPii);
+    }
+
+    // --- BACKEND BRIDGE ---
+    let apiAvailable = false;
+
+    async function apiCall(path, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(path, opts);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function syncPolicyToBackend() {
+      if (!apiAvailable) return;
+      try {
+        await apiCall("/api/policy", "POST", {
+          risk_threshold: state.policy.riskThreshold,
+          min_confidence_for_auto: state.policy.minConfidence,
+          require_consent_for_pii: state.policy.requirePiiConsent,
+          require_consent_for_irreversible: state.policy.requireIrrevConsent
+        });
+      } catch (_) {}
+    }
+
+    function mapBackendReceipt(r) {
+      return {
+        receiptId: r.receipt_id,
+        tool: r.tool_name,
+        riskScore: r.risk_score,
+        status: r.status,
+        finalPayload: r.final_payload,
+        note: r.human_note,
+        timestamp: r.timestamp_utc,
+        prevHash: r.prev_hash,
+        entryHash: r.entry_hash
+      };
+    }
+
+    // --- STEP EXECUTION ---
+    async function runNextStep(autoContinue = false) {
+      const sc = SCENARIOS[state.activeScenario];
+      if (state.pausedStepId) {
+        showToast("Resolve the paused Human Gate first.", "warn");
+        return;
+      }
+
+      const nextStep = sc.steps.find(s => !state.stepStatuses[s.id]);
+      if (!nextStep) {
+        showToast("All steps in this scenario are complete!", "success");
+        return;
+      }
+
+      state.selectedStepId = nextStep.id;
+
+      if (apiAvailable) {
+        try {
+          const conf = state.injectLowConfidence ? Math.min(nextStep.confidence, 0.72) : nextStep.confidence;
+          const resp = await apiCall("/api/propose", "POST", {
+            proposal_id: nextStep.id,
+            agent_id: `ui_${state.activeScenario}`,
+            tool_name: nextStep.tool,
+            purpose: nextStep.purpose,
+            payload: nextStep.payload,
+            reversibility: nextStep.reversibility,
+            confidence: conf,
+            contains_pii: nextStep.containsPii,
+            pii_fields: nextStep.piiFields
+          });
+
+          if (resp.status === "auto_approved") {
+            const mapped = mapBackendReceipt(resp.receipt);
+            state.stepStatuses[nextStep.id] = {
+              status: "auto_approved",
+              riskScore: resp.receipt.risk_score,
+              reasons: resp.receipt.risk_reasons,
+              finalPayload: resp.receipt.final_payload,
+              result: resp.result,
+              note: resp.receipt.human_note
+            };
+            state.ledger.push(mapped);
+            document.getElementById("ledger-count-badge").textContent = String(state.ledger.length);
+            renderSimulator();
+            renderInspector();
+            renderLedger();
+            if (autoContinue) {
+              await runNextStep(true);
+            } else {
+              showToast(`Auto-approved ${nextStep.tool} via Python Gate (Risk ${resp.receipt.risk_score}/100)`, "info");
+            }
+            return;
+          } else if (resp.status === "pending_human") {
+            const cp = resp.checkpoint;
+            state.pausedStepId = nextStep.id;
+            state.stepStatuses[nextStep.id] = {
+              status: "paused",
+              riskScore: cp.risk_score,
+              reasons: cp.risk_reasons,
+              finalPayload: cp.payload,
+              result: null,
+              note: ""
+            };
+            renderSimulator();
+            renderInspector();
+            showToast(`Paused at Python Human Gate for ${nextStep.tool}`, "warn");
+            return;
+          }
+        } catch (err) {
+          showToast("Backend call failed, falling back to local mode.", "warn");
+        }
+      }
+
+      const evalRes = evaluateRisk(nextStep, state.policy, state.injectLowConfidence);
+
+      if (!evalRes.needsHuman) {
+        state.stepStatuses[nextStep.id] = {
+          status: "auto_approved",
+          riskScore: evalRes.score,
+          reasons: evalRes.reasons,
+          finalPayload: { ...nextStep.payload },
+          result: nextStep.mockResult,
+          note: "Auto-approved under active policy"
+        };
+        await appendReceipt(nextStep, evalRes.score, "auto_approved", nextStep.payload, "Auto-approved");
+        renderSimulator();
+        renderInspector();
+        renderLedger();
+        if (autoContinue) {
+          await runNextStep(true);
+        } else {
+          showToast(`Auto-approved ${nextStep.tool} (Risk ${evalRes.score}/100)`, "info");
+        }
+      } else {
+        state.pausedStepId = nextStep.id;
+        state.stepStatuses[nextStep.id] = {
+          status: "paused",
+          riskScore: evalRes.score,
+          reasons: evalRes.reasons,
+          finalPayload: { ...nextStep.payload },
+          result: null,
+          note: ""
+        };
+        renderSimulator();
+        renderInspector();
+        showToast(`Paused at Human Gate for ${nextStep.tool}`, "warn");
+      }
+    }
+
+    async function resolveGate(decisionType) {
+      const sc = SCENARIOS[state.activeScenario];
+      const step = sc.steps.find(s => s.id === state.pausedStepId);
+      if (!step) return;
+
+      const editedPayload = {};
+      document.querySelectorAll(".payload-input").forEach(inp => {
+        editedPayload[inp.dataset.field] = inp.value;
+      });
+      const note = document.getElementById("insp-human-note").value.trim() ||
+        (decisionType === "human_vetoed" ? "Blocked by human reviewer" :
+         decisionType === "human_modified" ? "Payload edited/redacted by human" : "Approved by human");
+
+      if (apiAvailable) {
+        try {
+          const decisionMap = {
+            human_approved: "approve",
+            human_modified: "modify",
+            human_vetoed: "veto"
+          };
+          const resp = await apiCall("/api/decide", "POST", {
+            proposal_id: step.id,
+            decision: decisionMap[decisionType] || "veto",
+            modified_payload: editedPayload,
+            human_note: note
+          });
+          const mapped = mapBackendReceipt(resp.receipt);
+          state.stepStatuses[step.id] = {
+            status: resp.receipt.status,
+            riskScore: resp.receipt.risk_score,
+            reasons: resp.receipt.risk_reasons,
+            finalPayload: resp.receipt.final_payload,
+            result: resp.result,
+            note: resp.receipt.human_note
+          };
+          state.pausedStepId = null;
+          state.ledger.push(mapped);
+          document.getElementById("ledger-count-badge").textContent = String(state.ledger.length);
+          renderSimulator();
+          renderInspector();
+          renderLedger();
+          showToast(
+            decisionType === "human_vetoed" ? `Vetoed ${step.tool} (Python Ledger)` : `Executed ${step.tool} (Python Ledger)`,
+            decisionType === "human_vetoed" ? "error" : "success"
+          );
+          return;
+        } catch (err) {
+          showToast("Backend decide failed, using local mode.", "warn");
+        }
+      }
+
+      const evalRes = evaluateRisk(step, state.policy, state.injectLowConfidence);
+
+      state.stepStatuses[step.id] = {
+        status: decisionType,
+        riskScore: evalRes.score,
+        reasons: evalRes.reasons,
+        finalPayload: editedPayload,
+        result: decisionType === "human_vetoed" ? null : { ...step.mockResult, submitted_payload: editedPayload },
+        note
+      };
+      state.pausedStepId = null;
+
+      await appendReceipt(step, evalRes.score, decisionType, editedPayload, note);
+      renderSimulator();
+      renderInspector();
+      renderLedger();
+      showToast(
+        decisionType === "human_vetoed" ? `Vetoed ${step.tool}` : `Executed ${step.tool}`,
+        decisionType === "human_vetoed" ? "error" : "success"
+      );
+    }
+
+    // --- POLICY CHART ---
+    function renderPolicyChart() {
+      const allSteps = Object.values(SCENARIOS).flatMap(s => s.steps);
+      let autoCount = 0;
+      let gatedCount = 0;
+      allSteps.forEach(step => {
+        const res = evaluateRisk(step, state.policy, state.injectLowConfidence);
+        if (res.needsHuman) gatedCount++;
+        else autoCount++;
+      });
+
+      const ctx = document.getElementById("policy-chart").getContext("2d");
+      if (policyChart) policyChart.destroy();
+      policyChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["Auto-Approved (Low Risk)", "Human-Gated (Oversight Required)"],
+          datasets: [{
+            label: "Scenario Steps",
+            data: [autoCount, gatedCount],
+            backgroundColor: ["#0ea5e9", "#4f46e5"],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, max: allSteps.length, ticks: { stepSize: 2 } }
+          }
+        }
+      });
+    }
+
+    // --- LEDGER ---
+    function renderLedger() {
+      const tbody = document.getElementById("ledger-tbody");
+      if (!state.ledger.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">No receipts yet. Run steps in the Live Agent Simulator to generate consent receipts.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.ledger.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-mono font-semibold text-slate-800">${r.receiptId}</td>
+          <td class="py-2.5 px-3 font-mono">${r.tool}</td>
+          <td class="py-2.5 px-3 font-semibold">${r.riskScore}/100</td>
+          <td class="py-2.5 px-3">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              r.status === "human_vetoed" ? "bg-rose-100 text-rose-800" :
+              r.status === "human_modified" ? "bg-indigo-100 text-indigo-800" :
+              r.status === "human_approved" ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"
+            }">${r.status}</span>
+          </td>
+          <td class="py-2.5 px-3 max-w-xs truncate">${r.note}</td>
+          <td class="py-2.5 px-3 font-mono text-slate-500">${r.entryHash.slice(0, 14)}...</td>
+        </tr>
+      `).join("");
+    }
+
+    async function verifyLedgerChain() {
+      const banner = document.getElementById("chain-status-banner");
+      banner.classList.remove("hidden");
+      if (!state.ledger.length) {
+        banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-slate-100 border-slate-200 text-slate-700";
+        banner.textContent = "Ledger is empty. Run at least one step to verify hash chaining.";
+        return;
+      }
+
+      if (apiAvailable) {
+        try {
+          const res = await apiCall("/api/verify", "GET");
+          if (res.integrity_valid) {
+            banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-emerald-50 border-emerald-200 text-emerald-800";
+            banner.textContent = `Python Backend Chain Verified: All ${res.receipt_count} consent receipts match their SHA-256 hashes.`;
+          } else {
+            banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-rose-50 border-rose-200 text-rose-800";
+            banner.textContent = "Python Backend Integrity FAILED: Tampering or hash mismatch detected!";
+          }
+          return;
+        } catch (_) {}
+      }
+
+      let expectedPrev = "GENESIS";
+      for (const r of state.ledger) {
+        if (r.prevHash !== expectedPrev) {
+          banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-rose-50 border-rose-200 text-rose-800";
+          banner.textContent = `Integrity FAILED at ${r.receiptId}: prevHash mismatch!`;
+          return;
+        }
+        const canonical = JSON.stringify({
+          receiptId: r.receiptId,
+          tool: r.tool,
+          riskScore: r.riskScore,
+          status: r.status,
+          finalPayload: r.finalPayload,
+          note: r.note,
+          timestamp: r.timestamp,
+          prevHash: r.prevHash
+        });
+        const recomputed = await sha256(canonical);
+        if (recomputed !== r.entryHash) {
+          banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-rose-50 border-rose-200 text-rose-800";
+          banner.textContent = `Tampering DETECTED at ${r.receiptId}: SHA-256 hash mismatch!`;
+          return;
+        }
+        expectedPrev = r.entryHash;
+      }
+
+      banner.className = "p-3 rounded-xl border text-xs sm:text-sm font-medium bg-emerald-50 border-emerald-200 text-emerald-800";
+      banner.textContent = `Chain Verified: All ${state.ledger.length} consent receipts match their SHA-256 hashes.`;
+    }
+
+    // --- EVENT WIRING ---
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll(".nav-tab").forEach(b => {
+          b.className = b.dataset.tab === state.activeTab
+            ? "nav-tab tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5"
+            : "nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5";
+        });
+        document.querySelectorAll(".tab-view").forEach(v => v.classList.add("hidden"));
+        document.getElementById(`view-${state.activeTab}`).classList.remove("hidden");
+        if (state.activeTab === "policy") renderPolicyChart();
+      });
+    });
+
+    document.querySelectorAll(".scenario-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.activeScenario = btn.dataset.scenario;
+        state.pausedStepId = null;
+        state.selectedStepId = null;
+        renderSimulator();
+        renderInspector();
+      });
+    });
+
+    document.getElementById("policy-preset").addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (val === "strict") {
+        state.policy = { name: "Strict Oversight", riskThreshold: 20, minConfidence: 0.95, requirePiiConsent: true, requireIrrevConsent: true };
+      } else if (val === "balanced") {
+        state.policy = { name: "Balanced Co-Pilot", riskThreshold: 45, minConfidence: 0.85, requirePiiConsent: true, requireIrrevConsent: true };
+      } else {
+        state.policy = { name: "High-Autonomy", riskThreshold: 75, minConfidence: 0.70, requirePiiConsent: false, requireIrrevConsent: true };
+      }
+      document.getElementById("slider-threshold").value = state.policy.riskThreshold;
+      document.getElementById("val-threshold").textContent = `${state.policy.riskThreshold} / 100`;
+      document.getElementById("slider-confidence").value = Math.round(state.policy.minConfidence * 100);
+      document.getElementById("val-confidence").textContent = state.policy.minConfidence.toFixed(2);
+      document.getElementById("chk-pii").checked = state.policy.requirePiiConsent;
+      document.getElementById("chk-irrev").checked = state.policy.requireIrrevConsent;
+      renderSimulator();
+      renderInspector();
+      if (state.activeTab === "policy") renderPolicyChart();
+      syncPolicyToBackend();
+      showToast(`Switched to ${state.policy.name}`, "info");
+    });
+
+    document.getElementById("slider-threshold").addEventListener("input", (e) => {
+      state.policy.riskThreshold = Number(e.target.value);
+      document.getElementById("val-threshold").textContent = `${state.policy.riskThreshold} / 100`;
+      renderSimulator();
+      renderPolicyChart();
+      syncPolicyToBackend();
+    });
+
+    document.getElementById("slider-confidence").addEventListener("input", (e) => {
+      state.policy.minConfidence = Number(e.target.value) / 100;
+      document.getElementById("val-confidence").textContent = state.policy.minConfidence.toFixed(2);
+      renderSimulator();
+      renderPolicyChart();
+      syncPolicyToBackend();
+    });
+
+    document.getElementById("chk-pii").addEventListener("change", (e) => {
+      state.policy.requirePiiConsent = e.target.checked;
+      renderSimulator();
+      renderPolicyChart();
+      syncPolicyToBackend();
+    });
+
+    document.getElementById("chk-irrev").addEventListener("change", (e) => {
+      state.policy.requireIrrevConsent = e.target.checked;
+      renderSimulator();
+      renderPolicyChart();
+      syncPolicyToBackend();
+    });
+
+    document.getElementById("toggle-ambiguity").addEventListener("change", (e) => {
+      state.injectLowConfidence = e.target.checked;
+      renderSimulator();
+      renderInspector();
+    });
+
+    document.getElementById("btn-next-step").addEventListener("click", () => runNextStep(false));
+    document.getElementById("btn-auto-run").addEventListener("click", () => runNextStep(true));
+    document.getElementById("btn-approve").addEventListener("click", () => resolveGate("human_approved"));
+    document.getElementById("btn-modify").addEventListener("click", () => resolveGate("human_modified"));
+    document.getElementById("btn-veto").addEventListener("click", () => resolveGate("human_vetoed"));
+
+    document.getElementById("btn-redact-all-pii").addEventListener("click", () => {
+      const sc = SCENARIOS[state.activeScenario];
+      const step = sc.steps.find(s => s.id === state.pausedStepId);
+      if (!step) return;
+      document.querySelectorAll(".payload-input").forEach(inp => {
+        if (step.piiFields.includes(inp.dataset.field)) {
+          inp.value = "[REDACTED_BY_USER]";
+        }
+      });
+      showToast("PII fields redacted in draft payload", "success");
+    });
+
+    document.getElementById("btn-verify-chain").addEventListener("click", verifyLedgerChain);
+    document.getElementById("btn-tamper-test").addEventListener("click", () => {
+      if (!state.ledger.length) {
+        showToast("Run at least one step first.", "warn");
+        return;
+      }
+      state.ledger[0].note = "TAMPERED_RECORD";
+      renderLedger();
+      verifyLedgerChain();
+    });
+
+    document.getElementById("btn-reset-all").addEventListener("click", async () => {
+      if (apiAvailable) {
+        try { await apiCall("/api/reset", "POST", {}); } catch (_) {}
+      }
+      state.stepStatuses = {};
+      state.pausedStepId = null;
+      state.selectedStepId = null;
+      state.ledger = [];
+      document.getElementById("ledger-count-badge").textContent = "0";
+      document.getElementById("chain-status-banner").classList.add("hidden");
+      renderSimulator();
+      renderInspector();
+      renderLedger();
+      showToast("Prototype reset", "info");
+    });
+
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      const dataStr = JSON.stringify({ policy: state.policy, ledger: state.ledger }, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "agency_gate_audit_ledger.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported audit ledger JSON", "success");
+    });
+
+    document.getElementById("btn-copy-snippet").addEventListener("click", () => {
+      const text = document.getElementById("code-snippet").textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Snippet copied", "success"));
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("Snippet copied", "success");
+      }
+    });
+
+    // Init
+    window.addEventListener("DOMContentLoaded", async () => {
+      if (window.lucide) lucide.createIcons();
+      const badge = document.getElementById("backend-status-badge");
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const st = await apiCall("/api/state", "GET");
+          apiAvailable = true;
+          if (badge) {
+            badge.className = "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+            badge.textContent = "Live Python Backend";
+          }
+          if (Array.isArray(st.ledger) && st.ledger.length) {
+            state.ledger = st.ledger.map(mapBackendReceipt);
+            document.getElementById("ledger-count-badge").textContent = String(state.ledger.length);
+            renderLedger();
+          }
+        } catch (_) {
+          apiAvailable = false;
+        }
+      }
+      if (!apiAvailable && badge) {
+        badge.className = "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200";
+        badge.textContent = "Offline Demo Mode";
+      }
+      renderSimulator();
+      renderInspector();
+    });
+  </script>
+</body>
+</html>

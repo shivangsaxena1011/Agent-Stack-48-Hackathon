@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.jsonl
+.venv/
+.DS_Store
