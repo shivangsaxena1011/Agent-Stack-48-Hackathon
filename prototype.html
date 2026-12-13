@@ -908,7 +908,13 @@ def book_clinic_appointment(payload: dict) -> dict:
 
       const editedPayload = {};
       document.querySelectorAll(".payload-input").forEach(inp => {
-        editedPayload[inp.dataset.field] = inp.value;
+        const k = inp.dataset.field;
+        const orig = step.payload[k];
+        if (typeof orig === "number" && inp.value.trim() !== "" && !Number.isNaN(Number(inp.value))) {
+          editedPayload[k] = Number(inp.value);
+        } else {
+          editedPayload[k] = inp.value;
+        }
       });
 
       let decisionType = mode;
@@ -918,7 +924,7 @@ def book_clinic_appointment(payload: dict) -> dict:
         });
         decisionType = "human_modified";
       } else if (mode === "human_approved") {
-        const changed = Object.keys(editedPayload).some(k => editedPayload[k] !== String(step.payload[k]));
+        const changed = Object.keys(editedPayload).some(k => String(editedPayload[k]) !== String(step.payload[k]));
         if (changed) decisionType = "human_modified";
       }
 
@@ -1125,9 +1131,23 @@ def book_clinic_appointment(payload: dict) -> dict:
       showToast("Exported audit ledger JSON", "success");
     });
 
-    document.getElementById("btn-copy-snippet").addEventListener("click", () => {
-      navigator.clipboard?.writeText(document.getElementById("code-snippet").textContent);
-      showToast("Copied Python snippet", "success");
+    document.getElementById("btn-copy-snippet").addEventListener("click", async () => {
+      const text = document.getElementById("code-snippet").textContent;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        showToast("Copied Python snippet", "success");
+      } catch (_) {
+        showToast("Copy failed — select and copy manually", "warn");
+      }
     });
 
     window.addEventListener("DOMContentLoaded", async () => {
@@ -1139,6 +1159,23 @@ def book_clinic_appointment(payload: dict) -> dict:
           apiAvailable = true;
           badge.className = "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
           badge.textContent = "Live Python Backend";
+          if (st.policy) {
+            const nameLower = (st.policy.name || "").toLowerCase();
+            const preset = nameLower.includes("strict") ? "strict" : nameLower.includes("autonomy") ? "autonomous" : "balanced";
+            state.policy = {
+              name: st.policy.name,
+              preset,
+              riskThreshold: st.policy.risk_threshold,
+              minConfidence: st.policy.min_confidence_for_auto,
+              requirePiiConsent: st.policy.require_consent_for_pii,
+              requireIrrevConsent: st.policy.require_consent_for_irreversible
+            };
+            document.querySelectorAll(".preset-pill").forEach(p => {
+              p.className = p.dataset.preset === preset
+                ? "preset-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition"
+                : "preset-pill px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition";
+            });
+          }
           if (Array.isArray(st.ledger) && st.ledger.length) {
             state.ledger = st.ledger.map(mapBackendReceipt);
             document.getElementById("ledger-count-badge").textContent = String(state.ledger.length);
