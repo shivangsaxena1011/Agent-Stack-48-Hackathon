@@ -12,6 +12,7 @@ from agency_gate import (
     DecisionStatus,
     Reversibility,
     ToolProposal,
+    redact_fields,
     scan_payload_for_pii,
 )
 from agency_gate.mcp_server import AgencyGateMCPServer
@@ -242,9 +243,33 @@ class TestAgencyGate(unittest.TestCase):
             self.assertEqual(decide_res["status"], "human_modified")
             self.assertEqual(decide_res["result"]["submitted_payload"]["aadhaar"], "REDACTED_BY_USER")
             self.assertTrue(decide_res["integrity_valid"])
+
+            # Also verify unregistered UI scenario tool with explicit reversibility
+            ui_res = post(
+                "/api/propose",
+                {
+                    "proposal_id": "ui_step_1",
+                    "tool_name": "check_opd_availability",
+                    "reversibility": "read_only",
+                    "payload": {"clinic": "Bhopal CHC"},
+                    "confidence": 0.92,
+                },
+            )
+            self.assertEqual(ui_res["status"], "auto_approved")
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_pii_list_index_redaction_and_no_short_id_false_positive(self):
+        payload = {
+            "batch_id": "2026-0815",
+            "contacts": [{"email": "bob@example.com", "tag": "primary"}],
+        }
+        detected = scan_payload_for_pii(payload)
+        self.assertEqual(detected, ["contacts[0].email"])
+        cleaned = redact_fields(payload, detected)
+        self.assertEqual(cleaned["contacts"][0]["email"], "REDACTED_BY_USER")
+        self.assertEqual(cleaned["batch_id"], "2026-0815")
 
 
 if __name__ == "__main__":

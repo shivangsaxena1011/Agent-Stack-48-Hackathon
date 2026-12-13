@@ -219,7 +219,7 @@ class AgencyGate:
             reasons.append(f"Contains PII/sensitive fields [{fields_str}]{auto_tag} (+30)")
 
         if proposal.confidence < self.policy.min_confidence_for_auto:
-            uncertainty_penalty = int((1.0 - proposal.confidence) * 40)
+            uncertainty_penalty = round((1.0 - proposal.confidence) * 40)
             score += uncertainty_penalty
             reasons.append(
                 f"Low agent confidence {proposal.confidence:.2f} (+{uncertainty_penalty})"

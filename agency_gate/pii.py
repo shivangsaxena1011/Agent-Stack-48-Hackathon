@@ -35,7 +35,7 @@ SENSITIVE_KEY_TOKENS: Tuple[str, ...] = (
 
 PII_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("phone", re.compile(r"(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{3,5}\)?[\s-]?)?\d{3,5}[\s-]?\d{4}\b")),
+    ("phone", re.compile(r"(?:\+\d{1,3}[\s-]?\(?\d{2,5}\)?[\s-]?\d{3,5}[\s-]?\d{4}|\b\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}\b)")),
     ("aadhaar_like", re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")),
     ("ssn_like", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
 )
@@ -81,20 +81,48 @@ def scan_payload_for_pii(payload: Any, prefix: str = "") -> List[str]:
     return sorted(detected)
 
 
+_SEGMENT_RE = re.compile(r"^([^\[\]]+)(?:\[(\d+)\])?$")
+
+
 def redact_fields(payload: Dict[str, Any], fields: List[str], marker: str = "REDACTED_BY_USER") -> Dict[str, Any]:
-    """Return a deep-copied dict with specified dot-paths redacted."""
+    """Return a deep-copied dict with specified dot/index paths redacted."""
     import copy
 
     cleaned = copy.deepcopy(payload)
     for field_path in fields:
         parts = field_path.split(".")
         cursor: Any = cleaned
+        valid = True
         for part in parts[:-1]:
-            if isinstance(cursor, dict) and part in cursor:
-                cursor = cursor[part]
-            else:
-                cursor = None
+            m = _SEGMENT_RE.match(part)
+            if not m:
+                valid = False
                 break
-        if isinstance(cursor, dict) and parts[-1] in cursor:
-            cursor[parts[-1]] = marker
+            key, idx = m.group(1), m.group(2)
+            if isinstance(cursor, dict) and key in cursor:
+                cursor = cursor[key]
+                if idx is not None:
+                    i = int(idx)
+                    if isinstance(cursor, list) and 0 <= i < len(cursor):
+                        cursor = cursor[i]
+                    else:
+                        valid = False
+                        break
+            else:
+                valid = False
+                break
+        if not valid:
+            continue
+
+        last_m = _SEGMENT_RE.match(parts[-1])
+        if not last_m:
+            continue
+        last_key, last_idx = last_m.group(1), last_m.group(2)
+        if isinstance(cursor, dict) and last_key in cursor:
+            if last_idx is None:
+                cursor[last_key] = marker
+            else:
+                i = int(last_idx)
+                if isinstance(cursor[last_key], list) and 0 <= i < len(cursor[last_key]):
+                    cursor[last_key][i] = marker
     return cleaned

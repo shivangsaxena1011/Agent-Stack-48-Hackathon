@@ -755,10 +755,12 @@ receipt, result = gate.execute(
 
       const st = state.stepStatuses[step.id];
       const evalRes = evaluateRisk(step, state.policy, state.injectLowConfidence);
+      const displayScore = st ? st.riskScore : evalRes.score;
+      const displayReasons = st && Array.isArray(st.reasons) ? st.reasons : evalRes.reasons;
 
       document.getElementById("insp-tool").textContent = step.tool;
       document.getElementById("insp-purpose").textContent = step.purpose;
-      document.getElementById("insp-risk").textContent = `${evalRes.score}/100`;
+      document.getElementById("insp-risk").textContent = `${displayScore}/100`;
 
       const badge = document.getElementById("insp-badge");
       const actionsEl = document.getElementById("insp-actions");
@@ -787,7 +789,7 @@ receipt, result = gate.execute(
       }
 
       const reasonsEl = document.getElementById("insp-reasons");
-      reasonsEl.innerHTML = evalRes.reasons.map(r => `<li>${r}</li>`).join("");
+      reasonsEl.innerHTML = displayReasons.map(r => `<li>${r}</li>`).join("");
 
       const payloadToShow = st ? st.finalPayload : step.payload;
       const fieldsEl = document.getElementById("insp-payload-fields");
@@ -868,7 +870,7 @@ receipt, result = gate.execute(
 
       if (apiAvailable) {
         try {
-          const conf = state.injectLowConfidence ? Math.min(nextStep.confidence, 0.72) : nextStep.confidence;
+          const conf = Math.max(0.4, nextStep.confidence - (state.injectLowConfidence ? 0.25 : 0));
           const resp = await apiCall("/api/propose", "POST", {
             proposal_id: nextStep.id,
             agent_id: `ui_${state.activeScenario}`,
@@ -1101,7 +1103,7 @@ receipt, result = gate.execute(
         return;
       }
 
-      if (apiAvailable) {
+      if (apiAvailable && !state.tampered) {
         try {
           const res = await apiCall("/api/verify", "GET");
           if (res.integrity_valid) {
@@ -1163,8 +1165,10 @@ receipt, result = gate.execute(
     document.querySelectorAll(".scenario-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         state.activeScenario = btn.dataset.scenario;
-        state.pausedStepId = null;
-        state.selectedStepId = null;
+        const sc = SCENARIOS[state.activeScenario];
+        const paused = sc.steps.find(s => state.stepStatuses[s.id]?.status === "paused");
+        state.pausedStepId = paused ? paused.id : null;
+        state.selectedStepId = paused ? paused.id : null;
         renderSimulator();
         renderInspector();
       });
@@ -1177,7 +1181,7 @@ receipt, result = gate.execute(
       } else if (val === "balanced") {
         state.policy = { name: "Balanced Co-Pilot", riskThreshold: 45, minConfidence: 0.85, requirePiiConsent: true, requireIrrevConsent: true };
       } else {
-        state.policy = { name: "High-Autonomy", riskThreshold: 75, minConfidence: 0.70, requirePiiConsent: false, requireIrrevConsent: true };
+        state.policy = { name: "High-Autonomy", riskThreshold: 70, minConfidence: 0.70, requirePiiConsent: true, requireIrrevConsent: false };
       }
       document.getElementById("slider-threshold").value = state.policy.riskThreshold;
       document.getElementById("val-threshold").textContent = `${state.policy.riskThreshold} / 100`;
@@ -1252,6 +1256,7 @@ receipt, result = gate.execute(
         showToast("Run at least one step first.", "warn");
         return;
       }
+      state.tampered = true;
       state.ledger[0].note = "TAMPERED_RECORD";
       renderLedger();
       verifyLedgerChain();
@@ -1265,6 +1270,7 @@ receipt, result = gate.execute(
       state.pausedStepId = null;
       state.selectedStepId = null;
       state.ledger = [];
+      state.tampered = false;
       document.getElementById("ledger-count-badge").textContent = "0";
       document.getElementById("chain-status-banner").classList.add("hidden");
       renderSimulator();
